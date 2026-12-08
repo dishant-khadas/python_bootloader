@@ -105,6 +105,9 @@ class WifiListPage(ttk.Frame):
         # State
         self.network_buttons = []
         self.selected_index = 0
+        self._touch_start_y = 0
+        self._touch_last_y = 0
+        self._touch_dragged = False
         self.focus_set()
         
         # Keyboard bindings
@@ -112,9 +115,11 @@ class WifiListPage(ttk.Frame):
         self.bind_all("<Down>", self.on_down_key)
         self.bind_all("<Return>", lambda e: self.go_next())
         
-        # Scroll bindings
-        self.canvas.bind("<ButtonPress-1>", self._on_touch_start)
-        self.canvas.bind("<B1-Motion>", self._on_touch_move)
+        # Scroll bindings (bind both canvas and list_frame for touch drags)
+        for widget in (self.canvas, self.list_frame):
+            widget.bind("<ButtonPress-1>", self._on_touch_start)
+            widget.bind("<B1-Motion>", self._on_touch_move)
+            widget.bind("<ButtonRelease-1>", self._on_touch_end)
         self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
         self.canvas.bind_all("<Button-4>", self._on_mousewheel_linux)
         self.canvas.bind_all("<Button-5>", self._on_mousewheel_linux)
@@ -136,12 +141,36 @@ class WifiListPage(ttk.Frame):
             self.canvas.yview_scroll(1, "units")
             
     def _on_touch_start(self, event):
-        """Handle touch drag start."""
-        self.canvas.scan_mark(event.x, event.y)
-        
+        """Record starting Y coordinate for touchscreen drag scrolling."""
+        self._touch_start_y = event.y_root
+        self._touch_last_y = event.y_root
+        self._touch_dragged = False
+
     def _on_touch_move(self, event):
-        """Handle touch drag move."""
-        self.canvas.scan_dragto(event.x, event.y, gain=1)
+        """Scroll the network list vertically on touchscreen drag."""
+        dy = self._touch_last_y - event.y_root
+        self._touch_last_y = event.y_root
+
+        if abs(event.y_root - self._touch_start_y) > 8:
+            self._touch_dragged = True
+
+        bbox = self.canvas.bbox("all")
+        if not bbox:
+            return
+        total_h = bbox[3] - bbox[1]
+        canvas_h = self.canvas.winfo_height()
+        if total_h <= canvas_h or total_h <= 0:
+            return
+
+        top_frac, _ = self.canvas.yview()
+        new_top = top_frac + (dy / total_h)
+        max_top = (total_h - canvas_h) / total_h
+        new_top = max(0.0, min(new_top, max_top))
+        self.canvas.yview_moveto(new_top)
+
+    def _on_touch_end(self, event):
+        """Reset drag flag after button release processing completes."""
+        self.after_idle(lambda: setattr(self, "_touch_dragged", False))
 
     def load_list(self, ssids):
         """
@@ -167,6 +196,9 @@ class WifiListPage(ttk.Frame):
                 command=lambda s=ssid, i=idx: self._select_network(i, s)
             )
             btn.pack(fill="x", pady=self.controller.lm.scaled(10))
+            btn.bind("<ButtonPress-1>", self._on_touch_start)
+            btn.bind("<B1-Motion>", self._on_touch_move)
+            btn.bind("<ButtonRelease-1>", self._on_touch_end)
             self.network_buttons.append(btn)
             
         if self.network_buttons:
@@ -216,7 +248,9 @@ class WifiListPage(ttk.Frame):
         self.controller.show_frame(WifiPasswordPage)
         
     def _select_network(self, index, ssid):
-        """Select a network from the list."""
+        """Select a network from the list (ignored if the gesture was a scroll drag)."""
+        if self._touch_dragged:
+            return
         self.selected_index = index
         self.controller.selected_ssid = ssid
         self._highlight_selected()
