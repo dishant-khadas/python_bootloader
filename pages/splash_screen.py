@@ -7,6 +7,7 @@ ScanPage (if no WiFi connection).
 """
 
 import os
+import sys
 import ttkbootstrap as ttk
 from PIL import Image, ImageTk
 from utils.logger import logger
@@ -47,8 +48,15 @@ class SplashScreen(ttk.Frame):
         
         # Load and display logo
         try:
-            # Load the PNG image
-            logo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "czar.png")
+            # Resolve logo path for both normal Python execution and PyInstaller bundle
+            base_dir = (
+                sys._MEIPASS
+                if getattr(sys, "frozen", False)
+                else os.path.dirname(os.path.dirname(__file__))
+            )
+            logo_path = os.path.join(base_dir, "assets", "czar.png")
+            if not os.path.exists(logo_path):
+                logo_path = os.path.join(base_dir, "czar.png")
             self.original_image = Image.open(logo_path)
             
             # Resize to fit nicely on screen

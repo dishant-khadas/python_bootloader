@@ -70,8 +70,8 @@ binaries = gpiozero_binaries + lgpio_binaries
 
 # Data files to include
 datas = [
-    ('assets/czar.png', '.'),    # Logo image
-    ('.env', '.'),               # Environment config (if exists)
+    ('assets/czar.png', 'assets'),  # Logo image
+    ('.env', '.'),                  # Environment config (if exists)
 ]
 
 # Add ttkbootstrap themes and assets
