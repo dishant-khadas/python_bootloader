@@ -81,6 +81,16 @@ class WifiPasswordPage(ttk.Frame):
         # Initialize keyboard (hidden)
         self.keyboard = T9Keypad(self, self.password_entry, self.close_keyboard, self.controller.lm)
         self.keyboard_visible = False
+        self._current_ssid = None
+
+    def on_show(self):
+        """Clear password field when switching to a different SSID."""
+        selected_ssid = getattr(self.controller, "selected_ssid", None)
+        if selected_ssid != self._current_ssid:
+            self.password_entry.delete(0, "end")
+            self.password_entry.config(show="*")
+            self.close_keyboard()
+            self._current_ssid = selected_ssid
 
     def _go_back(self):
         """Navigate back to scan page."""
@@ -163,4 +173,6 @@ class WifiPasswordPage(ttk.Frame):
         
         # Success
         self.controller.wifi_password = None
+        self._current_ssid = None
+        self.controller.after(0, lambda: self.password_entry.delete(0, "end"))
         self.controller.after(0, lambda: self.controller.show_frame(LoginPage))

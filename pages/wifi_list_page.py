@@ -104,6 +104,7 @@ class WifiListPage(ttk.Frame):
         
         # State
         self.network_buttons = []
+        self.network_borders = []
         self.selected_index = 0
         self._touch_start_y = 0
         self._touch_last_y = 0
@@ -185,23 +186,32 @@ class WifiListPage(ttk.Frame):
             widget.destroy()
         
         self.network_buttons.clear()
+        self.network_borders.clear()
         self.selected_index = 0
         
         for idx, ssid in enumerate(ssids):
+            border_frame = tk.Frame(self.list_frame, bg="#2d2d2d", padx=3, pady=3)
+            border_frame.pack(fill="x", pady=self.controller.lm.scaled(7))
+            border_frame.bind("<ButtonPress-1>", self._on_touch_start)
+            border_frame.bind("<B1-Motion>", self._on_touch_move)
+            border_frame.bind("<ButtonRelease-1>", self._on_touch_end)
+
             btn = ttk.Button(
-                self.list_frame,
+                border_frame,
                 text=f"📶 {ssid}",
                 bootstyle="secondary",
                 padding=self.controller.lm.scaled(16),
                 command=lambda s=ssid, i=idx: self._select_network(i, s)
             )
-            btn.pack(fill="x", pady=self.controller.lm.scaled(10))
+            btn.pack(fill="x")
             btn.bind("<ButtonPress-1>", self._on_touch_start)
             btn.bind("<B1-Motion>", self._on_touch_move)
             btn.bind("<ButtonRelease-1>", self._on_touch_end)
+            self.network_borders.append(border_frame)
             self.network_buttons.append(btn)
             
         if self.network_buttons:
+            self.controller.selected_ssid = ssids[0]
             self._highlight_selected()
             self.after(50, lambda: self.network_buttons[0].focus_set())
             
@@ -264,6 +274,9 @@ class WifiListPage(ttk.Frame):
 
         for i, btn in enumerate(self.network_buttons):
             btn.configure(bootstyle="secondary")
+            if i < len(self.network_borders):
+                border_color = "#000000" if i == self.selected_index else "#2d2d2d"
+                self.network_borders[i].configure(bg=border_color)
 
         # Auto-scroll to selected button
         btn = self.network_buttons[self.selected_index]
