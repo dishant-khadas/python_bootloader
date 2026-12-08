@@ -484,7 +484,7 @@ def read_du_from_serial(
             safe_cleanup()
             err_code = ErrorCode.H_SERIAL_TIMEOUT
             if "No data received" in str(e):
-                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}: No Data Received During Handshake")
                 write_log(err_code, get_error_name(err_code), "Fail", "No Data Received During Handshake", config.DEVICE_ID, phoneNo, "", "", "")
             else:
                 callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")

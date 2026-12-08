@@ -49,6 +49,7 @@ hidden_imports = [
     'api.du_api',
     # Core package
     'core',
+    'core.constants',
     'core.bootloader_download',
     'core.du_reader',
     'core.logGenerator',
@@ -70,8 +71,9 @@ binaries = gpiozero_binaries + lgpio_binaries
 
 # Data files to include
 datas = [
-    ('assets/czar.png', 'assets'),  # Logo image
-    ('.env', '.'),                  # Environment config (if exists)
+    ('assets/czar.png', 'assets'),       # Logo image
+    ('core/error_codes.json', 'core'),   # Error codes catalog
+    ('.env', '.'),                       # Environment config (if exists)
 ]
 
 # Add ttkbootstrap themes and assets
