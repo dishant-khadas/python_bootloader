@@ -291,11 +291,8 @@ def _extract_device_numbers(
     try:
         du_number, display_number = parse_du_and_display(final_hex)
     except Exception as e:
-        logger.error(f"Parsing DU/Display failed: {e}", exc_info=True)
         safe_cleanup()
-        err_code = ErrorCode.H_INVALID_SERIAL_NUMBER
-        write_log(err_code, get_error_name(err_code), "Fail", f"Parsing DU/Display failed: {e}", config.DEVICE_ID, phoneNo, "", "", "")
-        callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+        callback_ui_error(f"Parsing DU/Display failed: {e}")
         return None
 
     if not validate_du_number(du_number):
@@ -479,26 +476,23 @@ def read_du_from_serial(
             )
             callback_ui_message(f"Data received (len: {len(received_hex)})")
         except SerialPortOpenError as e:
-            logger.error(f"Serial port open error: {e}")
-            safe_cleanup()
             err_code = ErrorCode.H_SERIAL_OPEN_ERROR
-            write_log(err_code, get_error_name(err_code), "Fail", f"Serial port open error: {e}", config.DEVICE_ID, phoneNo, "", "", "")
             callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+            safe_cleanup()
             return
         except SerialPortTimeoutError as e:
-            logger.error(f"Serial port timeout: {e}")
             safe_cleanup()
             err_code = ErrorCode.H_SERIAL_TIMEOUT
-            desc = "No Data Received During Handshake" if "No data received" in str(e) else f"Serial handshake timeout: {e}"
-            write_log(err_code, get_error_name(err_code), "Fail", desc, config.DEVICE_ID, phoneNo, "", "", "")
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+            if "No data received" in str(e):
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+                write_log(err_code, get_error_name(err_code), "Fail", "No Data Received During Handshake", config.DEVICE_ID, phoneNo, "", "", "")
+            else:
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
             return
         except SerialPortError as e:
-            logger.error(f"Serial port error: {e}")
             safe_cleanup()
             err_code = ErrorCode.H_SERIAL_OPEN_ERROR
-            write_log(err_code, get_error_name(err_code), "Fail", f"Serial port error: {e}", config.DEVICE_ID, phoneNo, "", "", "")
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+            callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
             return
 
         # 3. Validate frame data (SOP/EOP, CRC, decrypt if needed, with noise recovery)
@@ -549,7 +543,6 @@ def read_du_from_serial(
         )
 
     except Exception as exc:
-        logger.error(f"Unexpected error in read_du_from_serial: {exc}", exc_info=True)
         safe_cleanup()
-        callback_ui_error("Handshake failed due to an unexpected error. Please retry.")
+        callback_ui_error(f"Unexpected error: {exc}")
         return

@@ -104,37 +104,6 @@ def encrypt_final_packet(final_packet_bytes: bytes) -> bytes:
 # Private helpers — extracted from the former monolithic download_and_flash
 # ---------------------------------------------------------------------------
 
-def _report_error(
-    err_code: str,
-    description: str,
-    callback_error,
-    device_id: str = "",
-    phoneNo: str = "",
-    duNumber: str = "",
-    displayNumber: str = "",
-    fileName: str = "",
-    ui_detail: str = "",
-) -> None:
-    """Log error to audit trail and notify UI with a clean, standardized message."""
-    err_name = get_error_name(err_code)
-    write_log(
-        errorCode=err_code,
-        errorName=err_name,
-        result="Fail",
-        description=description,
-        device_id=device_id,
-        phoneNo=phoneNo,
-        duNumber=duNumber,
-        displayNumber=displayNumber,
-        fileName=fileName,
-    )
-    if callback_error:
-        msg = f"{err_code} - {err_name}"
-        if ui_detail:
-            msg = f"{msg}: {ui_detail}"
-        callback_error(msg)
-
-
 def _download_firmware(
     file_id: str,
     token: str,
@@ -149,13 +118,7 @@ def _download_firmware(
     callback_message(f"Requesting file from server...")
     server_url = os.getenv("SERVER_URL")
     if not server_url:
-        _report_error(
-            ErrorCode.D_DOWNLOAD_API_FAILED,
-            "SERVER_URL environment variable is not set",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-            ui_detail="Server URL not configured",
-        )
+        callback_error("SERVER_URL not set")
         return None
 
     download_url = f"{server_url.rstrip('/')}/api/file/fileDownload/{file_id}"
@@ -179,13 +142,19 @@ def _download_firmware(
             if resp.status_code != 200:
                 status_code = resp.status_code
                 resp.close()
-                _report_error(
-                    ErrorCode.D_DOWNLOAD_API_FAILED,
-                    f"Failed to download file from server. Status code: {status_code}",
-                    callback_error,
-                    device_id, phoneNo, duNumber, displayNumber, file_id,
-                    ui_detail=f"HTTP {status_code}",
+                err_code = ErrorCode.D_DOWNLOAD_API_FAILED
+                write_log(
+                    errorCode=err_code,
+                    errorName=get_error_name(err_code),
+                    result="Fail",
+                    description=f"Failed to download file from server. Status code: {status_code}",
+                    device_id=device_id,
+                    phoneNo=phoneNo,
+                    duNumber=duNumber,
+                    displayNumber=displayNumber,
+                    fileName=file_id,
                 )
+                callback_error(f"{err_code} - {get_error_name(err_code)}")
                 return None
 
             chunks = bytearray()
@@ -210,13 +179,19 @@ def _download_firmware(
             break
 
     if file_bytes is None:
-        _report_error(
-            ErrorCode.D_DOWNLOAD_API_FAILED,
-            f"Firmware download failed after {max_attempts} attempts: {last_exc}",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-            ui_detail="Connection interrupted while downloading firmware",
+        err_code = ErrorCode.D_DOWNLOAD_API_FAILED
+        write_log(
+            errorCode=err_code,
+            errorName=get_error_name(err_code),
+            result="Fail",
+            description=f"Firmware download failed after {max_attempts} attempts: {last_exc}",
+            device_id=device_id,
+            phoneNo=phoneNo,
+            duNumber=duNumber,
+            displayNumber=displayNumber,
+            fileName=file_id,
         )
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     # Read headers (case-insensitive)
@@ -228,12 +203,8 @@ def _download_firmware(
     logger.info(f"encrypted hash:  {encrypted_hash}")
 
     if not original_hash or not encrypted_hash or not encrypted_key_hdr:
-        _report_error(
-            ErrorCode.D_MISSING_HEADERS,
-            "Missing required hash or key headers in firmware download response",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-        )
+        err_code = ErrorCode.D_MISSING_HEADERS
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     # Validate encrypted file hash
@@ -241,12 +212,19 @@ def _download_firmware(
     calculated_encrypted_hash = sha256_hex_of_bytes(file_bytes)
     logger.info(f"Calculated encrypted hash: {calculated_encrypted_hash}")
     if calculated_encrypted_hash != encrypted_hash:
-        _report_error(
-            ErrorCode.D_ENCRYPTED_HASH_MISMATCH,
-            "Downloaded file hash does not match the expected encrypted hash from server",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
+        err_code = ErrorCode.D_ENCRYPTED_HASH_MISMATCH
+        write_log(
+            errorCode=err_code,
+            errorName=get_error_name(err_code),
+            result="Fail",
+            description="Downloaded file hash does not match the expected encrypted hash from server",
+            device_id=device_id,
+            phoneNo=phoneNo,
+            duNumber=duNumber,
+            displayNumber=displayNumber,
+            fileName=file_id,
         )
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     return {
@@ -275,34 +253,21 @@ def _decrypt_firmware(
     try:
         parsed = json.loads(encrypted_key_hdr)
         if not isinstance(parsed, list) or len(parsed) == 0:
-            _report_error(
-                ErrorCode.D_MISSING_HEADERS,
-                "Invalid encrypted key header format",
-                callback_error,
-                device_id, phoneNo, duNumber, displayNumber, file_id,
-            )
+            callback_error("Invalid encrypted key header")
             return None
         buffer_key_b64 = parsed[0]
         buffer_key_bytes = base64.b64decode(buffer_key_b64)
     except Exception as e:
-        _report_error(
-            ErrorCode.D_MISSING_HEADERS,
-            f"Failed to parse encrypted key header: {e}",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-        )
+        err_code = ErrorCode.D_MISSING_HEADERS
+        callback_error(f"{err_code} - Failed to parse encrypted key header: {e}")
         return None
 
     # Decrypt data key via KMS
     callback_message("Checking file ....")
     decrypted_key = decrypt_key_kms(buffer_key_bytes)
     if not decrypted_key:
-        _report_error(
-            ErrorCode.D_KMS_DECRYPTION_ERROR,
-            "AWS KMS failed to decrypt firmware data key",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-        )
+        err_code = ErrorCode.D_KMS_DECRYPTION_ERROR
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     if len(decrypted_key) not in (16, 24, 32):
@@ -312,12 +277,8 @@ def _decrypt_firmware(
     callback_message("Decrypting file with data key (AES-256-ECB)...")
     decrypted_bytes = decrypt_file(file_bytes.hex(), decrypted_key)
     if decrypted_bytes is False:
-        _report_error(
-            ErrorCode.D_AES_DECRYPTION_ERROR,
-            "AES-256-ECB firmware decryption failed",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-        )
+        err_code = ErrorCode.D_AES_DECRYPTION_ERROR
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     # Verify original hash
@@ -326,12 +287,19 @@ def _decrypt_firmware(
     logger.info(f"Calculated original hash: {calc_orig_hash}")
     logger.info(f"Expected original hash: {original_hash}")
     if calc_orig_hash != original_hash:
-        _report_error(
-            ErrorCode.D_ORIGINAL_HASH_MISMATCH,
-            "Decrypted file hash does not match the expected original hash from server",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
+        err_code = ErrorCode.D_ORIGINAL_HASH_MISMATCH
+        write_log(
+            errorCode=err_code,
+            errorName=get_error_name(err_code),
+            result="Fail",
+            description="Decrypted file hash does not match the expected original hash from server",
+            device_id=device_id,
+            phoneNo=phoneNo,
+            duNumber=duNumber,
+            displayNumber=displayNumber,
+            fileName=file_id,
         )
+        callback_error(f"{err_code} - {get_error_name(err_code)}")
         return None
 
     return {
@@ -591,13 +559,7 @@ def download_and_flash(file_id: str,
         error_tb = traceback.format_exc()
         logger.error(f"Unexpected error in download_and_flash: {e}")
         logger.error(f"Traceback:\n{error_tb}")
-        _report_error(
-            ErrorCode.D_DOWNLOAD_API_FAILED,
-            f"Unexpected error in download_and_flash: {e}",
-            callback_error,
-            device_id, phoneNo, duNumber, displayNumber, file_id,
-            ui_detail="Unexpected error during firmware preparation",
-        )
+        callback_error(f"Unexpected error: {e}")
         try:
             turn_BL_Detect_Low()
         except Exception:
