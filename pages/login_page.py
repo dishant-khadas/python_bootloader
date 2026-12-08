@@ -104,32 +104,35 @@ class LoginPage(ttk.Frame):
         self.controller.show_frame(ScanPage)
 
     def on_show(self):
-        """Reset DU info when returning to login page."""
+        """Reset DU info and login button state when returning to login page."""
         self.controller.update_du_info(None, None)
+        self._logging_in = False
+        self.signin_btn.config(state="normal")
 
     def start_login(self):
         """Start the login process."""
         # Prevent multiple simultaneous login attempts
         if hasattr(self, "_logging_in") and self._logging_in:
             return
-        self._logging_in = True
-        self.signin_btn.config(state="disabled")
 
-        from pages.wifi_connecting_page import WifiConnectingPage
-        
-        phone = self.phone.get().strip()
-        if not phone.startswith("+"):
-            phone = "+91" + "-" + phone
-
+        raw_phone = self.phone.get().strip()
         password = self.password.get().strip()
-        logger.info(f"Attempting login with phone: {phone}")
-        if not phone or not password:
+        if not raw_phone or not password:
             self.controller.show_error(
                 title="Invalid Input",
                 message="Please enter both phone number and password.",
                 return_frame=LoginPage
             )
             return
+
+        phone = raw_phone if raw_phone.startswith("+") else "+91-" + raw_phone
+
+        self._logging_in = True
+        self.signin_btn.config(state="disabled")
+
+        from pages.wifi_connecting_page import WifiConnectingPage
+
+        logger.info(f"Attempting login with phone: {phone}")
 
         # Show connecting animation
         connecting_page = self.controller.frames[WifiConnectingPage]

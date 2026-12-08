@@ -155,8 +155,8 @@ class WifiPasswordPage(ttk.Frame):
         if not check_internet():
             self.controller.wifi_password = None
             self.controller.after(0, lambda: self.controller.show_error(
-                title="No Internet or Incorrect WiFi Password",
-                message="Cannot connected to WiFi. Try another network.",
+                title="No Internet Access",
+                message="Connected to WiFi, but no internet access. Try another network.",
                 return_frame=ScanPage
             ))
             return

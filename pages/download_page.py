@@ -95,7 +95,14 @@ class DownloadPage(ttk.Frame):
             self.controller.after(0, lambda: self.download_success(res))
 
         def on_err(err_text):
-            self.controller.after(0, lambda: self.serialPort_error(f"Serial Port Error: {err_text}"))
+            is_serial_err = (
+                isinstance(err_text, str)
+                and (err_text.startswith("D-28") or "Serial" in err_text)
+            )
+            if is_serial_err:
+                self.controller.after(0, lambda: self.serialPort_error(err_text))
+            else:
+                self.controller.after(0, lambda: self.download_error(err_text))
         
         def on_firmware_update(output_path, encryption_key_hex, is_enc_flag):
             self.controller.after(0, lambda: self.start_firmware_update(
@@ -135,18 +142,18 @@ class DownloadPage(ttk.Frame):
 
     def download_error(self, err_text):
         """Handle download error."""
-        from pages.login_page import LoginPage
+        from pages.program_page import ProgramPage
         
         self.progress.stop()
         self.status_label.config(text="Error occurred", foreground="red")
         safe_cleanup()
-        self.controller.show_error("Download Failed", err_text, return_frame=LoginPage)
+        self.controller.show_error("Download Failed", err_text, return_frame=ProgramPage)
 
     def serialPort_error(self, err_text):
         """Handle serial port error."""
-        from pages.login_page import LoginPage
+        from pages.program_page import ProgramPage
         
         self.progress.stop()
         self.status_label.config(text="Serial Port Error", foreground="red")
         safe_cleanup()
-        self.controller.show_error("Serial Port Error", err_text, return_frame=LoginPage)
+        self.controller.show_error("Serial Port Error", err_text, return_frame=ProgramPage)

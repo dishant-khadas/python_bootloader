@@ -84,9 +84,8 @@ def login_api(phone: str, password: str) -> tuple[bool, str, str]:
                 # return True, data["token"], "success"
                 return True, data, "success"
 
-        # Log failed login attempt
+        # Log failed login attempt (audit log is recorded by LoginPage with ErrorCode)
         logger.warning(f"Login failed for phone: {phone}")
-        write_log("E-51", "Login Failed", "Fail", "Invalid Credentials", device_id, phone, "", "", "")
         return False, "Invalid phone or password", "login_failed"
 
     except requests.exceptions.ConnectionError as e:

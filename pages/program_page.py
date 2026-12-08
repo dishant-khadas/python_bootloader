@@ -126,9 +126,10 @@ class ProgramPage(ttk.Frame):
         def ui_error(msg):
             logger.error(f"ERROR: {msg}")
             safe_cleanup()
-            self.controller.after(0, lambda: self.controller.show_error(
-                "FAILED TO HANDSHAKE", msg, LoginPage
-            ))
+            def _show():
+                dp.progress.stop()
+                self.controller.show_error("FAILED TO HANDSHAKE", msg, ProgramPage)
+            self.controller.after(0, _show)
 
         # Read authentication from AppState
         state = AppState.get_instance()
@@ -164,9 +165,11 @@ class ProgramPage(ttk.Frame):
 
         def on_ui_error(err_msg):
             logger.info(f"[DU Reader Error] {err_msg}")
-            self.controller.after(0, lambda: self.controller.show_error(
-                "FAILED TO HANDSHAKE", err_msg, ProgramPage
-            ))
+            safe_cleanup()
+            def _show():
+                dp.progress.stop()
+                self.controller.show_error("FAILED TO HANDSHAKE", err_msg, ProgramPage)
+            self.controller.after(0, _show)
 
         def run_thread():
             state = AppState.get_instance()
@@ -184,6 +187,8 @@ class ProgramPage(ttk.Frame):
         """Handle successful DU detection."""
         from pages.file_selection_page import FileSelectionPage
         from pages.download_page import DownloadPage
+
+        self.controller.frames[DownloadPage].progress.stop()
         
         options = data.get("options", {})
         is_enc = data.get("isEncryptionEnable", False)

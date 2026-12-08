@@ -219,14 +219,14 @@ class App(ttk.Window):
         if hasattr(frame, "on_show"):
             frame.on_show()
         
-    def show_error(self, title, message, return_frame):
+    def show_error(self, title, message, return_frame=None):
         """
         Display the error page with specified details.
         
         Args:
             title: Error title/heading.
             message: Error message details.
-            return_frame: Page class to return to on back button.
+            return_frame: Page class to return to on back button (defaults to LoginPage if None).
         """
         error_page = self.frames[ErrorPage]
         error_page.set_error(title, message, return_frame)

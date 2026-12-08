@@ -269,4 +269,5 @@ class FirmwareUpdatePage(ttk.Frame):
         )
         
         safe_cleanup()
-        self.controller.show_error(f"Firmware Update Failed [{err_code}]", error_msg, return_frame=LoginPage)
+        from pages.program_page import ProgramPage
+        self.controller.show_error(f"Firmware Update Failed [{err_code}]", error_msg, return_frame=ProgramPage)
