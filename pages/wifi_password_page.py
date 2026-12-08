@@ -55,10 +55,11 @@ class WifiPasswordPage(ttk.Frame):
         self.password_entry.pack(side="left", fill="x", expand=True, ipady=lm.scaled(6))
 
         # Show password button
-        ttk.Button(
-            pw_field_frame, text="Show", bootstyle=INFO,
+        self.show_btn = ttk.Button(
+            pw_field_frame, text="Show", width=6, bootstyle="outline-secondary",
             command=self.toggle_password
-        ).pack(side="left", padx=lm.scaled(8))
+        )
+        self.show_btn.pack(side="left", padx=lm.scaled(8))
 
         self.password_entry.bind("<FocusIn>", self.open_keyboard)
         
@@ -89,6 +90,7 @@ class WifiPasswordPage(ttk.Frame):
         if selected_ssid != self._current_ssid:
             self.password_entry.delete(0, "end")
             self.password_entry.config(show="*")
+            self.show_btn.config(text="Show")
             self.close_keyboard()
             self._current_ssid = selected_ssid
 
@@ -99,8 +101,9 @@ class WifiPasswordPage(ttk.Frame):
 
     def toggle_password(self):
         """Toggle password visibility."""
-        cur = self.password_entry.cget("show")
-        self.password_entry.config(show="" if cur == "*" else "*")
+        is_hidden = self.password_entry.cget("show") == "*"
+        self.password_entry.config(show="" if is_hidden else "*")
+        self.show_btn.config(text="Hide" if is_hidden else "Show")
 
     def open_keyboard(self, _):
         """Show the on-screen keyboard."""

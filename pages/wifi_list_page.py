@@ -48,7 +48,7 @@ class WifiListPage(ttk.Frame):
         bottom_frame.pack(fill="x")
 
         # Title
-        ttk.Label(top_frame, text="Available Networks", font=lm.font(24), foreground="white").pack(pady=lm.scaled(20))
+        ttk.Label(top_frame, text="Available Networks", font=lm.font(24)).pack(pady=lm.scaled(20))
         
         # Canvas-based list container
         list_container = ttk.Frame(middle_frame)
@@ -62,8 +62,6 @@ class WifiListPage(ttk.Frame):
         self.canvas_window = self.canvas.create_window((0, 0), window=self.list_frame, anchor="nw")
         self.canvas.bind("<Configure>", self._on_canvas_resize)
         self.list_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        
-        ttk.Label(self, text="Available Networks", font=lm.font(24)).pack(pady=lm.scaled(20))
         
         # Legacy listbox (kept for compatibility)
         self.listbox = tk.Listbox(
@@ -126,8 +124,10 @@ class WifiListPage(ttk.Frame):
         self.canvas.bind_all("<Button-5>", self._on_mousewheel_linux)
 
     def _go_manual_wifi(self):
-        """Navigate to manual WiFi entry page."""
+        """Navigate to manual WiFi entry page with cleared input fields."""
         from pages.manual_wifi_page import ManualWifiPage
+        manual_page = self.controller.frames[ManualWifiPage]
+        manual_page.reset_fields()
         self.controller.show_frame(ManualWifiPage)
 
     def _on_mousewheel(self, event):

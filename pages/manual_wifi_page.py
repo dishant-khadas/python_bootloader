@@ -42,7 +42,7 @@ class ManualWifiPage(ttk.Frame):
         
         ttk.Label(
             self, text="Enter Wi-Fi Network",
-            font=lm.font(22), foreground="white"
+            font=lm.font(22)
         ).pack(pady=lm.scaled(20))
         
         # SSID Entry
@@ -52,7 +52,7 @@ class ManualWifiPage(ttk.Frame):
 
         # Password Label
         ttk.Label(
-            self, text="Password", font=lm.font(12), foreground="white"
+            self, text="Password", font=lm.font(12)
         ).pack(pady=(lm.scaled(10), lm.scaled(5)))
         
         pw_frame = ttk.Frame(self)
@@ -61,10 +61,11 @@ class ManualWifiPage(ttk.Frame):
         self.password_entry = ttk.Entry(pw_frame, font=lm.font(12), show="*")
         self.password_entry.pack(side="left", fill="x", expand=True, ipady=lm.scaled(6))
             
-        ttk.Button(
-            pw_frame, text="👁", width=4, bootstyle=INFO,
+        self.show_btn = ttk.Button(
+            pw_frame, text="Show", width=6, bootstyle="outline-secondary",
             command=self.toggle_password
-        ).pack(side="left", padx=(lm.scaled(8), 0))
+        )
+        self.show_btn.pack(side="left", padx=(lm.scaled(8), 0))
 
         # Keyboard bindings
         self.ssid_entry.bind("<FocusIn>", lambda e: self.open_keyboard(self.ssid_entry))
@@ -84,6 +85,14 @@ class ManualWifiPage(ttk.Frame):
             padding=lm.scaled(12), command=self._go_back
         ).pack(side="left", padx=lm.scaled(10))
     
+    def reset_fields(self):
+        """Clear SSID and password fields and reset visibility/keyboard state."""
+        self.ssid_entry.delete(0, "end")
+        self.password_entry.delete(0, "end")
+        self.password_entry.config(show="*")
+        self.show_btn.config(text="Show")
+        self.close_keyboard()
+
     def _go_back(self):
         """Navigate back to scan page."""
         from pages.scan_page import ScanPage
@@ -91,8 +100,9 @@ class ManualWifiPage(ttk.Frame):
     
     def toggle_password(self):
         """Toggle password visibility."""
-        current = self.password_entry.cget("show")
-        self.password_entry.config(show="" if current == "*" else "*")
+        is_hidden = self.password_entry.cget("show") == "*"
+        self.password_entry.config(show="" if is_hidden else "*")
+        self.show_btn.config(text="Hide" if is_hidden else "Show")
         
     def open_keyboard(self, entry):
         """Show on-screen keyboard for the given entry."""
@@ -144,6 +154,8 @@ class ManualWifiPage(ttk.Frame):
             time.sleep(1)
 
         if success:
+            self.controller.wifi_password = None
+            self.controller.after(0, self.reset_fields)
             self.controller.after(0, lambda: self.controller.show_frame(LoginPage))
         else:
             self.controller.after(0, lambda: self.controller.show_error(
