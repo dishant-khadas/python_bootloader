@@ -129,6 +129,7 @@ def _validate_frame_data(
     callback_ui_message,
     callback_ui_error,
     phoneNo: str = "",
+    log_on_error: bool = True,
 ) -> dict | None:
     """
     Validate the received 512-byte frame data.
@@ -183,10 +184,11 @@ def _validate_frame_data(
             crc_calc = calculate_crc16(frame_512[:510])
             crc_recv = frame_512[510:512]
             callback_ui_message(f"CRC Mismatch: Calc {calculate_little_endian(crc_calc)} vs Recv {crc_recv}")
-            safe_cleanup()
-            err_code = ErrorCode.H_CRC_VALIDATION_FAILED
-            write_log(err_code, get_error_name(err_code), "Fail", f"CRC Mismatch: Calculated {calculate_little_endian(crc_calc)} vs Received {crc_recv}", config.DEVICE_ID, phoneNo, "", "", "")
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+            if log_on_error:
+                safe_cleanup()
+                err_code = ErrorCode.H_CRC_VALIDATION_FAILED
+                write_log(err_code, get_error_name(err_code), "Fail", f"CRC Mismatch: Calculated {calculate_little_endian(crc_calc)} vs Received {crc_recv}", config.DEVICE_ID, phoneNo, "", "", "")
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
             return None
 
     # Case 2: Encrypted frame (both markers mismatch at offset 0)
@@ -233,18 +235,20 @@ def _validate_frame_data(
                         return aligned
                     crc_calc = calculate_crc16(decrypted_buffer[:510])
                     crc_recv = decrypted_buffer[510:512]
-                    err_code = ErrorCode.H_CRC_VALIDATION_FAILED
-                    write_log(err_code, get_error_name(err_code), "Fail", f"CRC fail after decrypt: Calculated {calculate_little_endian(crc_calc)} vs Received {crc_recv}", config.DEVICE_ID, phoneNo, "", "", "")
-                    callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+                    if log_on_error:
+                        err_code = ErrorCode.H_CRC_VALIDATION_FAILED
+                        write_log(err_code, get_error_name(err_code), "Fail", f"CRC fail after decrypt: Calculated {calculate_little_endian(crc_calc)} vs Received {crc_recv}", config.DEVICE_ID, phoneNo, "", "", "")
+                        callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
                     raise DataValidationError("CRC fail after decrypt")
             else:
                 # Offset 0 decrypt failed SOP/EOP: Check if frame is shifted by leading noise
                 aligned = _try_align_frame(buffer_bytes, callback_ui_message)
                 if aligned:
                     return aligned
-                err_code = ErrorCode.H_INVALID_FRAME_FORMATTING
-                write_log(err_code, get_error_name(err_code), "Fail", f"SOP/EOP fail after decrypt: SOP={dec_SOP}, EOP={dec_EOP}", config.DEVICE_ID, phoneNo, "", "", "")
-                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+                if log_on_error:
+                    err_code = ErrorCode.H_INVALID_FRAME_FORMATTING
+                    write_log(err_code, get_error_name(err_code), "Fail", f"SOP/EOP fail after decrypt: SOP={dec_SOP}, EOP={dec_EOP}", config.DEVICE_ID, phoneNo, "", "", "")
+                    callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
                 raise DataValidationError("SOP/EOP fail after decrypt")
 
         except Exception as e:
@@ -252,10 +256,11 @@ def _validate_frame_data(
                 aligned = _try_align_frame(buffer_bytes, callback_ui_message)
                 if aligned:
                     return aligned
-            safe_cleanup()
-            err_code = ErrorCode.H_FRAME_DECRYPTION_FAILED
-            write_log(err_code, get_error_name(err_code), "Fail", f"Decrypt failed: {e}", config.DEVICE_ID, phoneNo, "", "", "")
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+            if log_on_error:
+                safe_cleanup()
+                err_code = ErrorCode.H_FRAME_DECRYPTION_FAILED
+                write_log(err_code, get_error_name(err_code), "Fail", f"Decrypt failed: {e}", config.DEVICE_ID, phoneNo, "", "", "")
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
             raise DecryptionError(f"Decrypt failed: {e}")
 
     # Case 3: Partial mismatch (one marker correct, other wrong)
@@ -264,10 +269,11 @@ def _validate_frame_data(
         if aligned:
             return aligned
         callback_ui_message(f"Invalid SOP/EOP combination: {SOP}/{EOP}")
-        safe_cleanup()
-        err_code = ErrorCode.H_INVALID_FRAME_FORMATTING
-        write_log(err_code, get_error_name(err_code), "Fail", f"SOP/EOP Mismatch: SOP={SOP}, EOP={EOP}", config.DEVICE_ID, phoneNo, "", "", "")
-        callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+        if log_on_error:
+            safe_cleanup()
+            err_code = ErrorCode.H_INVALID_FRAME_FORMATTING
+            write_log(err_code, get_error_name(err_code), "Fail", f"SOP/EOP Mismatch: SOP={SOP}, EOP={EOP}", config.DEVICE_ID, phoneNo, "", "", "")
+            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
         raise DataValidationError(f"Invalid SOP/EOP combination: {SOP}/{EOP}")
 
 
@@ -452,60 +458,98 @@ def read_du_from_serial(
 
     try:
         phoneNo = phoneNo or AppState.get_instance().phone_number or ""
-        # 1. Trigger hardware handshake after serial port is opened and flushed
-        def trigger_handshake():
+        # 1. Power on display, wait for UART transients to settle, flush RX, then signal BL_DETECT HIGH
+        def trigger_handshake(ser=None):
             try:
-                turn_BL_Detect_High()
                 turn_display_On()
+                time.sleep(0.15)
+                if ser is not None:
+                    try:
+                        ser.reset_input_buffer()
+                    except Exception as flush_err:
+                        logger.warning(f"Post-power-on buffer flush failed: {flush_err}")
+                turn_BL_Detect_High()
             except Exception as e:
-                callback_ui_message(f"Warning: turn_BL_Detect_High failed: {e}")
+                callback_ui_message(f"Warning: trigger_handshake failed: {e}")
 
-        # 2. Read serial data with clean buffer and handshake trigger
+        # 2 & 3. Read serial data and validate frame (retry once on first-boot noise/corrupt frame)
         callback_ui_message("Validation in Progress...")
-        try:
-            serial_port_obj = SerialPort(
-                port=serial_port,
-                baudrate=baudrate,
-                timeout=0.5,
-            )
-            received_hex = serial_port_obj.read_hex_until(
-                expected_length=REQUIRED_HEX_LENGTH,
-                timeout_secs=HANDSHAKE_TIMEOUT,
-                on_progress=lambda n: callback_ui_message(f"Received hex length: {n}"),
-                pre_read_action=trigger_handshake,
-            )
-            callback_ui_message(f"Data received (len: {len(received_hex)})")
-        except SerialPortOpenError as e:
-            err_code = ErrorCode.H_SERIAL_OPEN_ERROR
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
-            safe_cleanup()
-            return
-        except SerialPortTimeoutError as e:
-            safe_cleanup()
-            err_code = ErrorCode.H_SERIAL_TIMEOUT
-            if "No data received" in str(e):
-                callback_ui_error(f"{err_code} - {get_error_name(err_code)}: No Data Received During Handshake")
-                write_log(err_code, get_error_name(err_code), "Fail", "No Data Received During Handshake", config.DEVICE_ID, phoneNo, "", "", "")
-            else:
-                callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
-            return
-        except SerialPortError as e:
-            safe_cleanup()
-            err_code = ErrorCode.H_SERIAL_OPEN_ERROR
-            callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
-            return
+        max_attempts = 2
+        result = None
 
-        # 3. Validate frame data (SOP/EOP, CRC, decrypt if needed, with noise recovery)
-        first_block_hex = received_hex[:REQUIRED_HEX_LENGTH]
-        buffer_bytes = bytes.fromhex(received_hex)
-
-        try:
-            result = _validate_frame_data(buffer_bytes, first_block_hex, callback_ui_message, callback_ui_error, phoneNo)
-            if result is None:
+        for attempt in range(1, max_attempts + 1):
+            is_last_attempt = attempt == max_attempts
+            try:
+                serial_port_obj = SerialPort(
+                    port=serial_port,
+                    baudrate=baudrate,
+                    timeout=0.5,
+                )
+                received_hex = serial_port_obj.read_hex_until(
+                    expected_length=REQUIRED_HEX_LENGTH,
+                    timeout_secs=HANDSHAKE_TIMEOUT,
+                    on_progress=lambda n: callback_ui_message(f"Received hex length: {n}"),
+                    pre_read_action=trigger_handshake,
+                )
+                callback_ui_message(f"Data received (len: {len(received_hex)})")
+            except SerialPortOpenError as e:
+                err_code = ErrorCode.H_SERIAL_OPEN_ERROR
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}")
+                safe_cleanup()
                 return
-        except BootloaderBaseError:
-            # Exception already logged/handled in helper
-            return
+            except SerialPortTimeoutError as e:
+                if not is_last_attempt:
+                    logger.warning(f"Handshake attempt {attempt}/{max_attempts} timed out ({e}); retrying...")
+                    callback_ui_message("Retrying handshake...")
+                    time.sleep(0.2)
+                    continue
+                safe_cleanup()
+                err_code = ErrorCode.H_SERIAL_TIMEOUT
+                if "No data received" in str(e):
+                    callback_ui_error(f"{err_code} - {get_error_name(err_code)}: No Data Received During Handshake")
+                    write_log(err_code, get_error_name(err_code), "Fail", "No Data Received During Handshake", config.DEVICE_ID, phoneNo, "", "", "")
+                else:
+                    callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
+                return
+            except SerialPortError as e:
+                if not is_last_attempt:
+                    logger.warning(f"Handshake attempt {attempt}/{max_attempts} serial error ({e}); retrying...")
+                    callback_ui_message("Retrying handshake...")
+                    time.sleep(0.2)
+                    continue
+                safe_cleanup()
+                err_code = ErrorCode.H_SERIAL_OPEN_ERROR
+                callback_ui_error(f"{err_code} - {get_error_name(err_code)}: {e}")
+                return
+
+            first_block_hex = received_hex[:REQUIRED_HEX_LENGTH]
+            buffer_bytes = bytes.fromhex(received_hex)
+
+            try:
+                result = _validate_frame_data(
+                    buffer_bytes,
+                    first_block_hex,
+                    callback_ui_message,
+                    callback_ui_error if is_last_attempt else (lambda _: None),
+                    phoneNo,
+                    log_on_error=is_last_attempt,
+                )
+                if result is not None:
+                    break
+                if not is_last_attempt:
+                    logger.warning(f"Handshake attempt {attempt}/{max_attempts} failed frame validation; retrying...")
+                    callback_ui_message("Retrying handshake...")
+                    time.sleep(0.2)
+                    continue
+                return
+            except BootloaderBaseError:
+                if not is_last_attempt:
+                    logger.warning(f"Handshake attempt {attempt}/{max_attempts} failed frame validation; retrying...")
+                    callback_ui_message("Retrying handshake...")
+                    time.sleep(0.2)
+                    continue
+                # Exception already logged/handled in helper on final attempt
+                return
 
         # 4. Extract and validate device numbers
         final_hex = result["buffer_bytes"].hex()

@@ -29,6 +29,7 @@ Usage:
         SerialPort.write_packet(ser, final_packet)
 """
 
+import inspect
 import time
 import serial
 
@@ -188,7 +189,10 @@ class SerialPort:
             # Trigger hardware handshake (e.g. GPIO toggle) if callback provided
             if pre_read_action:
                 try:
-                    pre_read_action()
+                    if len(inspect.signature(pre_read_action).parameters) > 0:
+                        pre_read_action(ser)
+                    else:
+                        pre_read_action()
                 except Exception as action_err:
                     logger.warning(f"pre_read_action failed: {action_err}")
 
