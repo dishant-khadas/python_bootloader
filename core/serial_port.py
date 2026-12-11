@@ -179,7 +179,8 @@ class SerialPort:
         start_time = time.time()
         
         with self as ser:
-            # Ensure buffers are freshly cleared right before transaction starts
+            # Allow RPi UART driver/FIFO to settle on first open, then flush stale bytes
+            time.sleep(0.05)
             try:
                 ser.reset_input_buffer()
                 ser.reset_output_buffer()
@@ -231,11 +232,11 @@ class SerialPort:
                 
                 # Check if we have enough data
                 if len(received_hex) >= expected_length:
-                    # Allow slight grace period to capture in-flight trailing bytes if frame was shifted
+                    # Drain any trailing in-flight bytes if leading noise shifted the frame
                     try:
                         time.sleep(0.05)
                         if ser.in_waiting > 0:
-                            extra = ser.read(min(ser.in_waiting, 64))
+                            extra = ser.read(min(ser.in_waiting, 256))
                             received_hex += extra.hex()
                     except Exception:
                         pass
